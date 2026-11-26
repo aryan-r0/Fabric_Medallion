@@ -1,0 +1,67 @@
+createOrReplace
+
+	relationship rel_fact_orders__order_date_key
+		fromColumn: fact_orders.order_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_fact_orders__delivered_date_key
+		isActive: false
+		fromColumn: fact_orders.delivered_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_fact_orders__customer_sk
+		fromColumn: fact_orders.customer_sk
+		toColumn: dim_customer.customer_sk
+
+	relationship rel_fact_order_items__order_date_key
+		fromColumn: fact_order_items.order_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_fact_order_items__customer_sk
+		fromColumn: fact_order_items.customer_sk
+		toColumn: dim_customer.customer_sk
+
+	relationship rel_fact_order_items__seller_sk
+		fromColumn: fact_order_items.seller_sk
+		toColumn: dim_seller.seller_sk
+
+	relationship rel_fact_order_items__product_sk
+		fromColumn: fact_order_items.product_sk
+		toColumn: dim_product.product_sk
+
+	relationship rel_fact_payments__order_date_key
+		fromColumn: fact_payments.order_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_fact_payments__customer_sk
+		fromColumn: fact_payments.customer_sk
+		toColumn: dim_customer.customer_sk
+
+	relationship rel_fact_leads__first_contact_date_key
+		fromColumn: fact_leads.first_contact_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_fact_leads__won_date_key
+		isActive: false
+		fromColumn: fact_leads.won_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_fact_leads__seller_sk
+		fromColumn: fact_leads.seller_sk
+		toColumn: dim_seller.seller_sk
+
+	relationship rel_kpi_monthly__kpi_id
+		fromColumn: kpi_monthly.kpi_id
+		toColumn: kpi_definitions.kpi_id
+
+	relationship rel_kpi_monthly__month_date_key
+		fromColumn: kpi_monthly.month_date_key
+		toColumn: dim_date.date_key
+
+	relationship rel_funnel_monthly__cohort_month_key
+		fromColumn: funnel_monthly.cohort_month_key
+		toColumn: dim_date.date_key
+
+	relationship rel_customer_cohorts__cohort_month_key
+		fromColumn: customer_cohorts.cohort_month_key
+		toColumn: dim_date.date_key

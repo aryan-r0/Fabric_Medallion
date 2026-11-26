@@ -1,0 +1,660 @@
+createOrReplace
+
+	ref table measures
+
+		/// All orders, any status.
+		measure 'Total Orders' = COUNTROWS ( fact_orders )
+			formatString: #,0
+			displayFolder: 01 Sales
+
+		/// Orders that were not cancelled or unavailable.
+		measure 'Valid Orders' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_valid_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 01 Sales
+
+		/// Valid orders counted from the item table, so it also responds to product and seller filters.
+		measure 'Orders (Items)' = CALCULATE ( DISTINCTCOUNT ( fact_order_items[order_id] ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 01 Sales
+
+		/// Gross merchandise value: item price + freight of valid orders.
+		measure GMV = CALCULATE ( SUM ( fact_order_items[item_value] ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: R$ #,0
+			displayFolder: 01 Sales
+
+		/// Item prices of valid orders (excluding freight).
+		measure 'Product Revenue' = CALCULATE ( SUM ( fact_order_items[price] ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: R$ #,0
+			displayFolder: 01 Sales
+
+		/// Freight charged on valid orders.
+		measure 'Freight Revenue' = CALCULATE ( SUM ( fact_order_items[freight_value] ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: R$ #,0
+			displayFolder: 01 Sales
+
+		/// Share of GMV that is freight.
+		measure 'Freight % of GMV' = DIVIDE ( [Freight Revenue], [GMV] )
+			formatString: 0.0%
+			displayFolder: 01 Sales
+
+		/// Average order value = GMV / valid orders with items.
+		measure AOV = DIVIDE ( [GMV], [Orders (Items)] )
+			formatString: R$ #,0.00
+			displayFolder: 01 Sales
+
+		/// Order items in valid orders.
+		measure 'Items Sold' = CALCULATE ( COUNTROWS ( fact_order_items ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 01 Sales
+
+		/// Average basket size.
+		measure 'Items per Order' = DIVIDE ( [Items Sold], [Orders (Items)] )
+			formatString: 0.00
+			displayFolder: 01 Sales
+
+		/// Average price per item sold.
+		measure 'Avg Item Price' = DIVIDE ( [Product Revenue], [Items Sold] )
+			formatString: R$ #,0.00
+			displayFolder: 01 Sales
+
+		/// Sellers with at least one item in a valid order.
+		measure 'Active Sellers' = CALCULATE ( DISTINCTCOUNT ( fact_order_items[seller_sk] ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 01 Sales
+
+		/// Amount paid for valid orders (all payment methods).
+		measure 'Payment Value' = CALCULATE ( SUM ( fact_payments[payment_value] ), fact_payments[is_valid_order] = TRUE () )
+			formatString: R$ #,0
+			displayFolder: 01 Sales
+
+		/// Share of payment value paid by credit card.
+		measure 'Credit Card Share %' = DIVIDE ( CALCULATE ( [Payment Value], fact_payments[payment_type] = "Credit Card" ), [Payment Value] )
+			formatString: 0.0%
+			displayFolder: 01 Sales
+
+		/// Average number of instalments on credit-card payments.
+		measure 'Avg Installments (Credit Card)' = CALCULATE ( AVERAGE ( fact_payments[payment_installments] ), fact_payments[payment_type] = "Credit Card", fact_payments[is_valid_order] = TRUE () )
+			formatString: 0.0
+			displayFolder: 01 Sales
+
+		/// GMV in the previous month.
+		measure 'GMV PM' = CALCULATE ( [GMV], DATEADD ( dim_date[date], -1, MONTH ) )
+			formatString: R$ #,0
+			displayFolder: 02 Time Intelligence
+
+		/// Month-over-month GMV growth.
+		measure 'GMV MoM %' = DIVIDE ( [GMV] - [GMV PM], [GMV PM] )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 02 Time Intelligence
+
+		/// GMV in the same period last year.
+		measure 'GMV PY' = CALCULATE ( [GMV], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+			formatString: R$ #,0
+			displayFolder: 02 Time Intelligence
+
+		/// Year-over-year GMV growth.
+		measure 'GMV YoY %' = DIVIDE ( [GMV] - [GMV PY], [GMV PY] )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 02 Time Intelligence
+
+		/// GMV year to date.
+		measure 'GMV YTD' = TOTALYTD ( [GMV], dim_date[date] )
+			formatString: R$ #,0
+			displayFolder: 02 Time Intelligence
+
+		/// GMV over the last 3 months up to the selected date.
+		measure 'GMV Rolling 3M' = CALCULATE ( [GMV], DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -3, MONTH ) )
+			formatString: R$ #,0
+			displayFolder: 02 Time Intelligence
+
+		/// Valid orders in the same period last year.
+		measure 'Valid Orders PY' = CALCULATE ( [Valid Orders], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+			formatString: #,0
+			displayFolder: 02 Time Intelligence
+
+		/// Year-over-year order growth.
+		measure 'Valid Orders YoY %' = DIVIDE ( [Valid Orders] - [Valid Orders PY], [Valid Orders PY] )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 02 Time Intelligence
+
+		/// Distinct customers with a valid order in the period.
+		measure 'Active Customers' = CALCULATE ( DISTINCTCOUNT ( fact_orders[customer_sk] ), fact_orders[is_valid_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// Customers whose first valid order falls in the period.
+		measure 'New Customers' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_first_purchase] = TRUE () )
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// Customers in the period who had bought before.
+		measure 'Returning Customers' = CALCULATE ( DISTINCTCOUNT ( fact_orders[customer_sk] ), fact_orders[is_repeat_purchase] = TRUE () )
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// Returning customers as a share of active customers.
+		measure 'Returning Customer %' = DIVIDE ( [Returning Customers], [Active Customers] )
+			formatString: 0.0%
+			displayFolder: 03 Customers
+
+		/// Customers with 2+ valid orders over the whole history.
+		measure 'Repeat Customer Rate % (Lifetime)' = DIVIDE ( CALCULATE ( COUNTROWS ( dim_customer ), dim_customer[customer_type] = "Repeat" ), CALCULATE ( COUNTROWS ( dim_customer ), dim_customer[valid_orders] > 0 ) )
+			formatString: 0.00%
+			displayFolder: 03 Customers
+
+		/// Distinct customers from the item table (responds to product/seller filters).
+		measure 'Customers (Items)' = CALCULATE ( DISTINCTCOUNT ( fact_order_items[customer_sk] ), fact_order_items[is_valid_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// GMV divided by distinct customers.
+		measure 'GMV per Customer' = DIVIDE ( [GMV], [Customers (Items)] )
+			formatString: R$ #,0.00
+			displayFolder: 03 Customers
+
+		/// Customers with at least one valid order in the period.
+		measure 'Customers 1+ Orders' =
+				COUNTROWS (
+				    FILTER (
+				        VALUES ( fact_orders[customer_sk] ),
+				        CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_valid_order] = TRUE () ) >= 1
+				    )
+				)
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// Customers with two or more valid orders in the period.
+		measure 'Customers 2+ Orders' =
+				COUNTROWS (
+				    FILTER (
+				        VALUES ( fact_orders[customer_sk] ),
+				        CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_valid_order] = TRUE () ) >= 2
+				    )
+				)
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// Customers with three or more valid orders in the period.
+		measure 'Customers 3+ Orders' =
+				COUNTROWS (
+				    FILTER (
+				        VALUES ( fact_orders[customer_sk] ),
+				        CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_valid_order] = TRUE () ) >= 3
+				    )
+				)
+			formatString: #,0
+			displayFolder: 03 Customers
+
+		/// Orders with status delivered.
+		measure 'Delivered Orders' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_delivered] = TRUE () )
+			formatString: #,0
+			displayFolder: 04 Operations
+
+		/// Delivered on or before the promised date.
+		measure 'On-Time Orders' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_on_time] = TRUE () )
+			formatString: #,0
+			displayFolder: 04 Operations
+
+		/// Delivered after the promised date.
+		measure 'Late Orders' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_late] = TRUE () )
+			formatString: #,0
+			displayFolder: 04 Operations
+
+		/// On-time orders / delivered orders with a delivery date.
+		measure 'On-Time Delivery %' = DIVIDE ( [On-Time Orders], [On-Time Orders] + [Late Orders] )
+			formatString: 0.0%
+			displayFolder: 04 Operations
+
+		/// Average days from purchase to delivery.
+		measure 'Avg Delivery Days' = AVERAGE ( fact_orders[delivery_days] )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// Average days between purchase and the promised delivery date.
+		measure 'Avg Promised Days' = AVERAGE ( fact_orders[promised_days] )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// For late orders: average days after the promised date.
+		measure 'Avg Days Late' = CALCULATE ( AVERAGE ( fact_orders[delay_days] ), fact_orders[is_late] = TRUE () )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// Hours from purchase to payment approval.
+		measure 'Avg Approval Hours' = AVERAGE ( fact_orders[approval_hours] )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// Days from approval to hand-over to the carrier.
+		measure 'Avg Handling Days' = AVERAGE ( fact_orders[handling_days] )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// Days from carrier pickup to delivery.
+		measure 'Avg Transit Days' = AVERAGE ( fact_orders[transit_days] )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// Orders cancelled or unavailable.
+		measure 'Cancelled Orders' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_cancelled] = TRUE () )
+			formatString: #,0
+			displayFolder: 04 Operations
+
+		/// Cancelled or unavailable orders / all orders.
+		measure 'Cancellation %' = DIVIDE ( [Cancelled Orders], [Total Orders] )
+			formatString: 0.00%
+			displayFolder: 04 Operations
+
+		/// Items handed to the carrier before the seller's shipping limit.
+		measure 'Seller Dispatch SLA %' =
+				DIVIDE (
+				    CALCULATE ( COUNTROWS ( fact_order_items ), fact_order_items[is_dispatched_on_time] = TRUE () ),
+				    CALCULATE ( COUNTROWS ( fact_order_items ), NOT ISBLANK ( fact_order_items[is_dispatched_on_time] ) )
+				)
+			formatString: 0.0%
+			displayFolder: 04 Operations
+
+		/// On-time rate at item level - use with seller, product or distance.
+		measure 'On-Time % (Items)' =
+				DIVIDE (
+				    CALCULATE ( COUNTROWS ( fact_order_items ), fact_order_items[is_on_time] = TRUE () ),
+				    CALCULATE ( COUNTROWS ( fact_order_items ), NOT ISBLANK ( fact_order_items[is_on_time] ) )
+				)
+			formatString: 0.0%
+			displayFolder: 04 Operations
+
+		/// Delivery days at item level - use with seller, product or distance.
+		measure 'Avg Delivery Days (Items)' = AVERAGE ( fact_order_items[delivery_days] )
+			formatString: 0.0
+			displayFolder: 04 Operations
+
+		/// Average customer-to-seller distance.
+		measure 'Avg Distance km' = AVERAGE ( fact_order_items[distance_km] )
+			formatString: #,0
+			displayFolder: 04 Operations
+
+		/// Delivered orders counted on the delivery date (inactive relationship).
+		measure 'Delivered Orders (by Delivery Date)' = CALCULATE ( [Delivered Orders], USERELATIONSHIP ( fact_orders[delivered_date_key], dim_date[date_key] ) )
+			formatString: #,0
+			displayFolder: 04 Operations
+
+		/// Orders with a customer review.
+		measure Reviews = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[has_review] = TRUE () )
+			formatString: #,0
+			displayFolder: 05 Satisfaction
+
+		/// Average latest review score per order (1-5).
+		measure 'Avg Review Score' = AVERAGE ( fact_orders[review_score] )
+			formatString: 0.00
+			displayFolder: 05 Satisfaction
+
+		/// Reviews with 4-5 stars.
+		measure 'Positive Review %' = DIVIDE ( CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_positive_review] = TRUE () ), [Reviews] )
+			formatString: 0.0%
+			displayFolder: 05 Satisfaction
+
+		/// Reviews with 1-2 stars.
+		measure 'Negative Review %' = DIVIDE ( CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_negative_review] = TRUE () ), [Reviews] )
+			formatString: 0.0%
+			displayFolder: 05 Satisfaction
+
+		/// Delivered on time and rated 4-5 stars.
+		measure 'Perfect Orders' = CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[is_perfect_order] = TRUE () )
+			formatString: #,0
+			displayFolder: 05 Satisfaction
+
+		/// Perfect orders / delivered orders.
+		measure 'Perfect Order %' = DIVIDE ( [Perfect Orders], [Delivered Orders] )
+			formatString: 0.0%
+			displayFolder: 05 Satisfaction
+
+		/// Average review score of on-time orders.
+		measure 'Avg Review (On Time)' = CALCULATE ( [Avg Review Score], fact_orders[is_on_time] = TRUE () )
+			formatString: 0.00
+			displayFolder: 05 Satisfaction
+
+		/// Average review score of late orders.
+		measure 'Avg Review (Late)' = CALCULATE ( [Avg Review Score], fact_orders[is_late] = TRUE () )
+			formatString: 0.00
+			displayFolder: 05 Satisfaction
+
+		/// How many stars a late delivery costs.
+		measure 'Review Gap (On Time vs Late)' = [Avg Review (On Time)] - [Avg Review (Late)]
+			formatString: 0.00
+			displayFolder: 05 Satisfaction
+
+		/// Item-weighted review score - use with seller or product.
+		measure 'Avg Review (Items)' = AVERAGE ( fact_order_items[review_score] )
+			formatString: 0.00
+			displayFolder: 05 Satisfaction
+
+		/// Marketing qualified leads (by first-contact date).
+		measure MQLs = COUNTROWS ( fact_leads )
+			formatString: #,0
+			displayFolder: 06 Seller Acquisition
+
+		/// Leads that became sellers.
+		measure 'Deals Won' = CALCULATE ( COUNTROWS ( fact_leads ), fact_leads[is_won] = TRUE () )
+			formatString: #,0
+			displayFolder: 06 Seller Acquisition
+
+		/// Deals won / MQLs.
+		measure 'Lead Conversion %' = DIVIDE ( [Deals Won], [MQLs] )
+			formatString: 0.0%
+			displayFolder: 06 Seller Acquisition
+
+		/// Won sellers that made at least one sale.
+		measure 'Activated Sellers' = CALCULATE ( COUNTROWS ( fact_leads ), fact_leads[is_activated] = TRUE () )
+			formatString: #,0
+			displayFolder: 06 Seller Acquisition
+
+		/// Activated sellers / deals won.
+		measure 'Won to Active %' = DIVIDE ( [Activated Sellers], [Deals Won] )
+			formatString: 0.0%
+			displayFolder: 06 Seller Acquisition
+
+		/// Activation rate counting only deals won at least 30 days before the order data ends (fair comparison).
+		measure 'Seller Activation % (Eligible)' =
+				DIVIDE (
+				    CALCULATE ( COUNTROWS ( fact_leads ), fact_leads[is_activation_eligible] = TRUE (), fact_leads[is_activated] = TRUE () ),
+				    CALCULATE ( COUNTROWS ( fact_leads ), fact_leads[is_activation_eligible] = TRUE () )
+				)
+			formatString: 0.0%
+			displayFolder: 06 Seller Acquisition
+
+		/// End-to-end conversion: activated sellers / MQLs.
+		measure 'MQL to Active %' = DIVIDE ( [Activated Sellers], [MQLs] )
+			formatString: 0.0%
+			displayFolder: 06 Seller Acquisition
+
+		/// Days from first contact to won deal.
+		measure 'Avg Days to Close' = AVERAGE ( fact_leads[days_to_close] )
+			formatString: 0.0
+			displayFolder: 06 Seller Acquisition
+
+		/// Median sales cycle (robust to outliers).
+		measure 'Median Days to Close' = MEDIAN ( fact_leads[days_to_close] )
+			formatString: 0
+			displayFolder: 06 Seller Acquisition
+
+		/// Days from won deal to the seller's first sale.
+		measure 'Avg Days to First Sale' = AVERAGE ( fact_leads[days_to_first_sale] )
+			formatString: 0.0
+			displayFolder: 06 Seller Acquisition
+
+		/// Lifetime GMV generated by sellers won through marketing.
+		measure 'GMV from Acquired Sellers' = SUM ( fact_leads[seller_gmv] )
+			formatString: R$ #,0
+			displayFolder: 06 Seller Acquisition
+
+		/// Value of a won deal.
+		measure 'GMV per Won Deal' = DIVIDE ( [GMV from Acquired Sellers], [Deals Won] )
+			formatString: R$ #,0
+			displayFolder: 06 Seller Acquisition
+
+		/// Deals counted on the date they were won (inactive relationship).
+		measure 'Deals Won (by Won Date)' = CALCULATE ( [Deals Won], USERELATIONSHIP ( fact_leads[won_date_key], dim_date[date_key] ) )
+			formatString: #,0
+			displayFolder: 06 Seller Acquisition
+
+		/// Sales cycle of the deals won in the period.
+		measure 'Avg Days to Close (by Won Date)' = CALCULATE ( [Avg Days to Close], USERELATIONSHIP ( fact_leads[won_date_key], dim_date[date_key] ) )
+			formatString: 0.0
+			displayFolder: 06 Seller Acquisition
+
+		/// Entities reaching the funnel stage on the axis (use with funnel_stage).
+		measure 'Funnel Value' =
+				VAR _funnel = SELECTEDVALUE ( funnel_stage[funnel_name] )
+				VAR _stage = SELECTEDVALUE ( funnel_stage[stage_order] )
+				RETURN
+				    SWITCH (
+				        TRUE (),
+				        _funnel = "Seller Acquisition" && _stage = 1, [MQLs],
+				        _funnel = "Seller Acquisition" && _stage = 2, [Deals Won],
+				        _funnel = "Seller Acquisition" && _stage = 3, [Activated Sellers],
+				        _funnel = "Order Fulfilment" && _stage = 1, [Total Orders],
+				        _funnel = "Order Fulfilment" && _stage = 2, CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[reached_approved] = TRUE () ),
+				        _funnel = "Order Fulfilment" && _stage = 3, CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[reached_shipped] = TRUE () ),
+				        _funnel = "Order Fulfilment" && _stage = 4, CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[reached_delivered] = TRUE () ),
+				        _funnel = "Order Fulfilment" && _stage = 5, CALCULATE ( COUNTROWS ( fact_orders ), fact_orders[reached_on_time] = TRUE () ),
+				        _funnel = "Order Fulfilment" && _stage = 6, [Perfect Orders],
+				        _funnel = "Customer Retention" && _stage = 1, [Customers 1+ Orders],
+				        _funnel = "Customer Retention" && _stage = 2, [Customers 2+ Orders],
+				        _funnel = "Customer Retention" && _stage = 3, [Customers 3+ Orders]
+				    )
+			formatString: #,0
+			displayFolder: 07 Funnels
+
+		/// Stage value / first stage of the same funnel.
+		measure 'Funnel % of First Stage' =
+				VAR _funnel = SELECTEDVALUE ( funnel_stage[funnel_name] )
+				VAR _first =
+				    CALCULATE (
+				        [Funnel Value],
+				        REMOVEFILTERS ( funnel_stage ),
+				        funnel_stage[funnel_name] = _funnel,
+				        funnel_stage[stage_order] = 1
+				    )
+				RETURN
+				    DIVIDE ( [Funnel Value], _first )
+			formatString: 0.0%
+			displayFolder: 07 Funnels
+
+		/// Stage-to-stage conversion.
+		measure 'Funnel % of Previous Stage' =
+				VAR _funnel = SELECTEDVALUE ( funnel_stage[funnel_name] )
+				VAR _stage = SELECTEDVALUE ( funnel_stage[stage_order] )
+				VAR _previous =
+				    CALCULATE (
+				        [Funnel Value],
+				        REMOVEFILTERS ( funnel_stage ),
+				        funnel_stage[funnel_name] = _funnel,
+				        funnel_stage[stage_order] = _stage - 1
+				    )
+				RETURN
+				    IF ( _stage = 1, 1, DIVIDE ( [Funnel Value], _previous ) )
+			formatString: 0.0%
+			displayFolder: 07 Funnels
+
+		/// Entities lost since the previous stage.
+		measure 'Funnel Drop-off' =
+				VAR _funnel = SELECTEDVALUE ( funnel_stage[funnel_name] )
+				VAR _stage = SELECTEDVALUE ( funnel_stage[stage_order] )
+				VAR _previous =
+				    CALCULATE (
+				        [Funnel Value],
+				        REMOVEFILTERS ( funnel_stage ),
+				        funnel_stage[funnel_name] = _funnel,
+				        funnel_stage[stage_order] = _stage - 1
+				    )
+				RETURN
+				    IF ( _stage > 1, _previous - [Funnel Value] )
+			formatString: #,0
+			displayFolder: 07 Funnels
+
+		/// Dynamic title for funnel visuals.
+		measure 'Funnel Title' = "Funnel: " & SELECTEDVALUE ( funnel_stage[funnel_name], "select one funnel" )
+			displayFolder: 07 Funnels
+
+		/// Actual value of the KPI for the latest month in the current filter.
+		measure 'KPI Actual' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[actual_value] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatStringDefinition = SELECTEDVALUE ( kpi_definitions[format_string], "#,0.00" )
+			displayFolder: 08 KPI Table
+
+		/// Target for the KPI (fixed benchmark or run rate).
+		measure 'KPI Target' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[target_value] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatStringDefinition = SELECTEDVALUE ( kpi_definitions[format_string], "#,0.00" )
+			displayFolder: 08 KPI Table
+
+		/// Value in the previous month.
+		measure 'KPI Prior Month' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[prior_month_value] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatStringDefinition = SELECTEDVALUE ( kpi_definitions[format_string], "#,0.00" )
+			displayFolder: 08 KPI Table
+
+		/// Value in the same month last year.
+		measure 'KPI Prior Year' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[prior_year_value] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatStringDefinition = SELECTEDVALUE ( kpi_definitions[format_string], "#,0.00" )
+			displayFolder: 08 KPI Table
+
+		/// (Actual - Target) / Target.
+		measure 'KPI Variance %' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[variance_to_target_pct] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 08 KPI Table
+
+		/// Change vs previous month.
+		measure 'KPI MoM %' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[mom_change_pct] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 08 KPI Table
+
+		/// Change vs same month last year.
+		measure 'KPI YoY %' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( SUM ( kpi_monthly[yoy_change_pct] ), kpi_monthly[month_start_date] = _month )
+				    )
+			formatString: +0.0%;-0.0%;0.0%
+			displayFolder: 08 KPI Table
+
+		/// On Track / At Risk / Off Track / No Target.
+		measure 'KPI Status' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( MAX ( kpi_monthly[status] ), kpi_monthly[month_start_date] = _month )
+				    )
+			displayFolder: 08 KPI Table
+
+		/// Hex colour for conditional formatting (Format > Font color > Field value).
+		measure 'KPI Status Color' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( MAX ( kpi_monthly[status_color] ), kpi_monthly[month_start_date] = _month )
+				    )
+			displayFolder: 08 KPI Table
+
+		/// Improving / Worsening vs previous month (respects KPI direction).
+		measure 'KPI Trend' =
+				VAR _month = MAX ( kpi_monthly[month_start_date] )
+				RETURN
+				    IF (
+				        HASONEVALUE ( kpi_definitions[kpi_id] ),
+				        CALCULATE ( MAX ( kpi_monthly[trend] ), kpi_monthly[month_start_date] = _month )
+				    )
+			displayFolder: 08 KPI Table
+
+		/// A dot coloured with [KPI Status Color].
+		measure 'KPI Status Icon' = IF ( NOT ISBLANK ( [KPI Status] ), UNICHAR ( 9679 ) )
+			displayFolder: 08 KPI Table
+
+		/// Month the KPI values refer to.
+		measure 'KPI As Of' =
+				IF (
+				    HASONEVALUE ( kpi_definitions[kpi_id] ),
+				    FORMAT ( MAX ( kpi_monthly[month_start_date] ), "MMM yyyy" )
+				)
+			displayFolder: 08 KPI Table
+
+		/// Number of KPIs on track in the latest month of the selection.
+		measure 'KPIs On Track' = COUNTROWS ( FILTER ( VALUES ( kpi_definitions[kpi_id] ), [KPI Status] = "On Track" ) )
+			formatString: #,0
+			displayFolder: 08 KPI Table
+
+		/// Number of KPIs at risk in the latest month of the selection.
+		measure 'KPIs At Risk' = COUNTROWS ( FILTER ( VALUES ( kpi_definitions[kpi_id] ), [KPI Status] = "At Risk" ) )
+			formatString: #,0
+			displayFolder: 08 KPI Table
+
+		/// Number of KPIs off track in the latest month of the selection.
+		measure 'KPIs Off Track' = COUNTROWS ( FILTER ( VALUES ( kpi_definitions[kpi_id] ), [KPI Status] = "Off Track" ) )
+			formatString: #,0
+			displayFolder: 08 KPI Table
+
+		/// Rules run in the latest Silver load.
+		measure 'DQ Rules Evaluated' = COUNTROWS ( dq_scorecard )
+			formatString: #,0
+			displayFolder: 09 Data Quality
+
+		/// Rules with no failing rows.
+		measure 'DQ Rules Passed' = CALCULATE ( COUNTROWS ( dq_scorecard ), dq_scorecard[status] = "PASS" )
+			formatString: #,0
+			displayFolder: 09 Data Quality
+
+		/// Warn rules with flagged rows.
+		measure 'DQ Rules Warned' = CALCULATE ( COUNTROWS ( dq_scorecard ), dq_scorecard[status] = "WARN" )
+			formatString: #,0
+			displayFolder: 09 Data Quality
+
+		/// Error rules that quarantined rows.
+		measure 'DQ Rules Failed' = CALCULATE ( COUNTROWS ( dq_scorecard ), dq_scorecard[status] = "FAIL" )
+			formatString: #,0
+			displayFolder: 09 Data Quality
+
+		/// Share of rules that passed.
+		measure 'DQ Rule Pass %' = DIVIDE ( [DQ Rules Passed], [DQ Rules Evaluated] )
+			formatString: 0.0%
+			displayFolder: 09 Data Quality
+
+		/// Rows flagged by warn rules or quarantined by error rules.
+		measure 'DQ Flagged Rows' = SUM ( dq_scorecard[failed_rows] )
+			formatString: #,0
+			displayFolder: 09 Data Quality
+
+		/// Share of row checks that passed.
+		measure 'DQ Row Pass %' = 1 - DIVIDE ( SUM ( dq_scorecard[failed_rows] ), SUM ( dq_scorecard[total_rows] ) )
+			formatString: 0.000%
+			displayFolder: 09 Data Quality
+
+		/// Active customers / cohort size (use cohort_label x months_since_first).
+		measure 'Cohort Retention %' = DIVIDE ( SUM ( customer_cohorts[active_customers] ), SUM ( customer_cohorts[cohort_size] ) )
+			formatString: 0.00%
+			displayFolder: 10 Cohorts
+
+		/// Customers whose first purchase was in the cohort month.
+		measure 'Cohort Size' = CALCULATE ( SUM ( customer_cohorts[cohort_size] ), customer_cohorts[months_since_first] = 0 )
+			formatString: #,0
+			displayFolder: 10 Cohorts
+
+		/// Text for report subtitles.
+		measure 'Selected Period' = "Period: " & FORMAT ( MIN ( dim_date[date] ), "MMM yyyy" ) & " - " & FORMAT ( MAX ( dim_date[date] ), "MMM yyyy" )
+			displayFolder: 11 Labels

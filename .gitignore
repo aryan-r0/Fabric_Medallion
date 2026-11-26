@@ -1,0 +1,21 @@
+# local test runs and data
+.local_run/
+spark-warehouse/
+metastore_db/
+derby.log
+data/
+*.csv
+*.zip
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

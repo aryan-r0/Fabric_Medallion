@@ -1,0 +1,6 @@
+# Optional local test harness - mirrors Fabric Runtime 2.0 (Spark 4.1, Delta Lake 4.2, Python 3.13). Needs Java 17 or 21.
+pyspark==4.1.1
+delta-spark==4.2.0
+pandas>=2.2
+pyarrow>=15
+duckdb>=1.0   # only for tools/profile_raw_data.py
